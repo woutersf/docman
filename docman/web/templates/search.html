@@ -1,0 +1,31 @@
+{% extends layout %}
+{% block title %}DocMan - {{ q or 'Search' }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1>{% if q %}Results for “{{ q }}”{% else %}Search{% endif %}{% if total %} <small>({{ total }}{% if total >= 1000 %}+{% endif %})</small>{% endif %}</h1>
+  <div class="tools pills">
+    {% for k, label in [('', 'All'), ('pdf', 'PDF'), ('image', 'Images'), ('video', 'Video'), ('office', 'Office'), ('text', 'Text')] %}
+      <a href="/search?q={{ q|urlencode }}&kind={{ k }}"{% if kind == k %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% if error %}<p class="bad">{{ error }}</p>{% endif %}
+{% if q and not results and not error %}<div class="empty-state"><svg class="ic xl"><use href="#i-search"/></svg><h2>No matches</h2><p>Nothing found for “{{ q }}”. Try fewer or different words.</p></div>{% endif %}
+{% if not q %}<div class="empty-state"><svg class="ic xl"><use href="#i-search"/></svg><h2>Search every document</h2><p>Text inside scans and PDFs is searchable. Typos are forgiven.</p></div>{% endif %}
+<ul class="results">
+  {% for r in results %}
+  <li>
+    <a class="thumb{{ ' is-video' if r.kind == 'video' }}" href="/doc/{{ r.id }}">{% if r.has_thumb %}<img loading="lazy" src="/thumb/{{ r.id }}" alt="">{% else %}<span class="ph"><svg class="ic lg"><use href="#i-file"/></svg><b>{{ r.ext or 'file' }}</b></span>{% endif %}</a>
+    <div>
+      <a class="title" href="/doc/{{ r.id }}">{{ r.name_html }}</a>
+      <div class="meta"><a href="/browse/{{ quote(r.folder) }}">{{ r.folder or 'Home' }}</a> · {{ r.size|human_size }} · {{ r.mtime|date }}</div>
+      {% if r.snippet %}<p class="snip">…{{ r.snippet }}…</p>{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+<p class="pager">
+  {% if page > 1 %}<a href="/search?q={{ q|urlencode }}&kind={{ kind }}&page={{ page - 1 }}">Previous</a>{% endif %}
+  {% if results|length == 30 %}<a href="/search?q={{ q|urlencode }}&kind={{ kind }}&page={{ page + 1 }}">Next</a>{% endif %}
+</p>
+{% endblock %}

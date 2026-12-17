@@ -1,0 +1,11 @@
+{% extends layout %}
+{% block title %}DocMan - System{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1>System</h1>
+  <span class="hint">Live, updates every few seconds</span>
+</div>
+<div id="syspanel" hx-get="/system/panel" hx-trigger="every 3s" hx-swap="innerHTML" hx-target="this" hx-boost="false">
+  {% include "_system_panel.html" %}
+</div>
+{% endblock %}

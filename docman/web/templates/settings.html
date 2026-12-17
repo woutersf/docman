@@ -1,0 +1,59 @@
+{% extends layout %}
+{% block title %}DocMan - Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% if saved %}<p class="ok">Saved.</p>{% endif %}
+<section class="status">
+  <h2>Index status</h2>
+  <p>Files: {{ counts.get('done', 0) }} indexed, {{ counts.get('pending', 0) }} waiting, {{ counts.get('error', 0) }} failed, {{ counts.get('skipped', 0) }} skipped.
+     Jobs: {{ jobs.get('pending', 0) }} queued, {{ jobs.get('running', 0) }} running, {{ jobs.get('failed', 0) }} failed.</p>
+  <form action="/rescan" method="post" hx-boost="false" class="inline" data-busy="Queueing the scan"><button class="btn">Rescan everything</button></form>
+  <form action="/settings/retry-failed" method="post" hx-boost="false" class="inline"><button class="btn">Retry failed files</button></form>
+</section>
+<form method="post" action="/settings" class="settings" hx-boost="false" data-busy="Saving">
+  <fieldset><legend>NAS (SMB)</legend>
+    <label>Host <input name="smb_host" value="{{ cfg.smb_host }}" placeholder="nas.local"></label>
+    <label>Port <input name="smb_port" value="{{ cfg.smb_port }}"></label>
+    <label>Share <input name="smb_share" value="{{ cfg.smb_share }}" placeholder="documents"></label>
+    <label>Root folder inside the share <input name="smb_root" value="{{ cfg.smb_root }}" placeholder="(optional) e.g. Archive"></label>
+    <label>User <input name="smb_user" value="{{ cfg.smb_user }}" autocomplete="off"></label>
+    <label>Password <input type="password" name="smb_password" placeholder="{{ '(set, leave blank to keep)' if cfg.smb_password else '' }}" autocomplete="new-password"></label>
+    <label>Finder link base <input name="smb_public_base" value="{{ cfg.smb_public_base }}" placeholder="smb://nas.local/documents"></label>
+    <p class="hint">Needs read and write rights, because approved uploads are written to the share.</p>
+    <button type="button" class="btn" hx-post="/settings/test/smb" hx-target="#smb-result" hx-boost="false">Test connection (saved values)</button>
+    <div id="smb-result"></div>
+  </fieldset>
+  <fieldset><legend>Indexing</legend>
+    <label>Rescan every (minutes, 0 = manual only) <input name="scan_interval_min" value="{{ cfg.scan_interval_min }}"></label>
+    <label>OCR languages (tesseract codes) <input name="ocr_langs" value="{{ cfg.ocr_langs }}"></label>
+    <label>OCR at most this many pages per PDF <input name="ocr_max_pages" value="{{ cfg.ocr_max_pages }}"></label>
+    <label>Folders to skip (one name or path per line)
+      <textarea name="exclude_folders" rows="3" placeholder="_Duplicates">{{ cfg.exclude_folders }}</textarea></label>
+    <p class="hint">A plain name skips every folder with that name, at any depth. Use a path like <code>Officieel/huis</code> for one exact folder. Saving starts a rescan that also removes already indexed files from those folders.</p>
+    <label>Skip files larger than (MB) <input name="max_file_mb" value="{{ cfg.max_file_mb }}"></label>
+  </fieldset>
+  <fieldset><legend>Duplicates</legend>
+    <label>Delete moved duplicates after (days, 0 = never) <input name="dup_keep_days" value="{{ cfg.dup_keep_days }}" inputmode="numeric"></label>
+    <p class="hint">Duplicates you resolve are first moved to the <code>_Duplicates</code> folder on the NAS. They stay there for this many days, then docman deletes them for good. Only files docman moved are ever deleted. Other files in that folder are never touched.</p>
+  </fieldset>
+  <fieldset><legend>AI</legend>
+    <label>Provider
+      <select name="ai_provider">
+        {% for p in ['mistral', 'anthropic', 'openai', 'ollama'] %}<option{% if cfg.ai_provider == p %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select></label>
+    <label>Model <input name="ai_model" value="{{ cfg.ai_model }}"></label>
+    <label>Mistral API key <input type="password" name="mistral_key" placeholder="{{ '(set, leave blank to keep)' if cfg.mistral_key else '' }}" autocomplete="new-password"></label>
+    <label>Anthropic API key <input type="password" name="anthropic_key" placeholder="{{ '(set, leave blank to keep)' if cfg.anthropic_key else '' }}" autocomplete="new-password"></label>
+    <label>OpenAI API key <input type="password" name="openai_key" placeholder="{{ '(set, leave blank to keep)' if cfg.openai_key else '' }}" autocomplete="new-password"></label>
+    <label>Ollama URL <input name="ollama_url" value="{{ cfg.ollama_url }}"></label>
+    <button type="button" class="btn" hx-post="/settings/test/ai" hx-target="#ai-result" hx-boost="false">Test AI (saved values)</button>
+    <div id="ai-result"></div>
+  </fieldset>
+  <fieldset><legend>How we structure folders</legend>
+    <label>Filing prompt (sent with every new document, together with the live folder list)
+      <textarea name="filing_prompt" rows="12">{{ cfg.filing_prompt }}</textarea></label>
+    <label>Folder depth shown to the AI <input name="tree_depth" value="{{ cfg.tree_depth }}"></label>
+  </fieldset>
+  <button class="btn primary">Save</button>
+</form>
+{% endblock %}

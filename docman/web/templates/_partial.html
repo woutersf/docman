@@ -1,0 +1,4 @@
+<title>{% block title %}DocMan{% endblock %}</title>
+{% block content %}{% endblock %}
+{% if oob_tree %}<nav id="tree" hx-swap-oob="true" aria-label="Folders">{% with nodes=tree %}{% include "_tree.html" %}{% endwith %}</nav>{% endif %}
+<b class="navcount" id="dupcount" hx-swap-oob="true"{% if not dup_count %} hidden{% endif %}>{{ dup_count }}</b>

@@ -1,0 +1,116 @@
+{% extends layout %}
+{% block title %}DocMan - Duplicates{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1>{% if kept %}Kept duplicates{% else %}Duplicates{% endif %}</h1>
+  <div class="tools">
+    <nav class="tabs" aria-label="Show">
+      <a href="/duplicates" {{ 'aria-current=page' if not kept }}>To review</a>
+      <a href="/duplicates?show=kept" {{ 'aria-current=page' if kept }}>Kept{% if kept_count %} ({{ kept_count }}){% endif %}</a>
+    </nav>
+    {% if groups and not kept and not active %}
+    <button class="btn" type="button" data-dialog="#dlg-all"><svg class="ic"><use href="#i-copy"/></svg>Resolve all</button>
+    {% endif %}
+  </div>
+</div>
+
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+
+{% if active %}
+<div id="dupjob" hx-get="/duplicates/progress" hx-trigger="load delay:1s, every 2s" hx-swap="innerHTML" hx-boost="false">
+  {% set job = active %}{% include "_dup_progress.html" %}
+</div>
+{% endif %}
+
+{% if hashed < files %}
+<p class="hint fp">Fingerprinting files in the background: {{ hashed }} of {{ files }} done. More duplicates may appear.</p>
+{% endif %}
+
+{% if not kept %}
+<div class="sysgrid dupstats">
+  <section class="syscard"><h2>Groups</h2><p class="big">{{ total }}</p></section>
+  <section class="syscard"><h2>Wasted space</h2><p class="big">{{ wasted|human_size }}</p></section>
+</div>
+<p class="hint safe">Extra copies are moved to <b>{{ quarantine }}</b> on the NAS first.
+  {% if quar.days > 0 %}They are deleted for good after {{ quar.days }} day{{ 's' if quar.days != 1 }} (<a href="/settings">change in Settings</a>).{% else %}They are never deleted automatically (<a href="/settings">change in Settings</a>).{% endif %}</p>
+{% if quar.files %}
+<div class="quarbox">
+  <span><b>{{ quar.files }}</b> moved file{{ 's' if quar.files != 1 }} waiting in {{ quarantine }} ({{ quar.size|human_size }}){% if quar.due_in is not none %}, next cleanup {% if quar.due_in <= 0 %}is due now{% else %}in {{ quar.due_in|dur }}{% endif %}{% endif %}.</span>
+  {% if not active %}<button class="btn ghost" type="button" data-dialog="#dlg-purge">Delete them now</button>{% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+{% if not groups %}
+<div class="empty-state">
+  <svg class="ic" width="40" height="40"><use href="#i-copy"/></svg>
+  <p>{% if kept %}Nothing is marked as kept.{% elif hashed < files %}No exact duplicates found yet.{% else %}No exact duplicates. Every file is unique.{% endif %}</p>
+</div>
+{% endif %}
+
+{% for g in groups %}
+<section class="dupgroup{{ ' locked' if active }}">
+  <header>
+    <h2>{{ g.files[0].name }}</h2>
+    <span class="hint">{{ g.files|length }} identical copies, {{ g.size|human_size }} each{% if not kept %}, {{ g.wasted|human_size }} wasted{% endif %}</span>
+  </header>
+  {% if kept %}
+  <ul class="dupkept">
+    {% for f in g.files %}<li><a href="/doc/{{ f.id }}">{{ f.path }}</a></li>{% endfor %}
+  </ul>
+  <form action="/duplicates/review" method="post" hx-boost="false">
+    <input type="hidden" name="sha" value="{{ g.sha }}">
+    <button class="btn">Review again</button>
+  </form>
+  {% else %}
+  <form action="/duplicates/resolve" method="post" hx-boost="false" data-busy="Moving the copies on the NAS">
+    <input type="hidden" name="sha" value="{{ g.sha }}">
+    <fieldset class="copies">
+      <legend class="sr">Choose the copy to keep</legend>
+      {% for f in g.files %}
+      <label class="copy">
+        <input type="radio" name="keep" value="{{ f.id }}" {{ 'checked' if f.id == g.keep }} required>
+        <span class="thumb">{% if f.has_thumb %}<img loading="lazy" src="/thumb/{{ f.id }}" alt="">{% else %}<span class="ext">{{ f.ext|upper or 'FILE' }}</span>{% endif %}</span>
+        <span class="cinfo">
+          <b>{{ f.name }}</b>
+          <span class="path">{{ (f.path.rsplit('/', 1)[0] if '/' in f.path else 'Home')|replace('/', '/\u200b') }}</span>
+          <span class="hint">{{ f.mtime|date }}{% if f.id == g.keep %} · <span class="suggest">suggested to keep</span>{% endif %}</span>
+        </span>
+        <span class="keepbadge">Keep</span>
+        <a class="open" href="/doc/{{ f.id }}" aria-label="Open {{ f.name }}">View</a>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <div class="dupactions">
+      <button class="btn primary" type="submit">Keep selected, move the other{{ 's' if g.files|length > 2 }} to {{ quarantine }}</button>
+      <button class="btn ghost" type="submit" formaction="/duplicates/keep" formnovalidate>Cancel, keep all copies</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if total > groups|length %}<p class="hint">Showing the {{ groups|length }} biggest groups of {{ total }}. Resolve these to see more.</p>{% endif %}
+
+<dialog id="dlg-purge">
+  <form action="/duplicates/purge" method="post" hx-boost="false" data-busy="Starting">
+    <h2>Delete moved duplicates for good?</h2>
+    <p>This permanently deletes the {{ quar.files }} file{{ 's' if quar.files != 1 }} ({{ quar.size|human_size }}) docman moved to <b>{{ quarantine }}</b>. Files you put there yourself are not touched. This cannot be undone.</p>
+    <div class="dlgactions">
+      <button class="btn ghost" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit">Delete {{ quar.files }} file{{ 's' if quar.files != 1 }}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-all">
+  <form action="/duplicates/resolve-all" method="post" hx-boost="false" data-busy="Starting">
+    <h2>Resolve all groups?</h2>
+    <p>For every group shown, docman keeps the suggested copy and moves the others to <b>{{ quarantine }}</b>. Nothing is deleted. Up to 200 groups at a time.</p>
+    <div class="dlgactions">
+      <button class="btn ghost" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit">Move {{ total }} group{{ 's' if total != 1 }}</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

@@ -1,0 +1,119 @@
+{% set busy = st.pending > 0 or st.running %}
+{% set job = st.dup_job %}{% set jp = (job.payload or {}) if job else {} %}
+{% set dup_busy = job and job.status in ('pending', 'running') %}
+
+<div class="sysbanner {{ 'bad' if not st.worker_ok else 'warn' if st.error else 'busy' if (busy or dup_busy) else 'ok' }}">
+  <span class="dot {{ 'bad' if not st.worker_ok else 'bad' if st.error else 'busy' if (busy or dup_busy) else 'ok' }}"></span>
+  <div class="bmsg">
+    <b>{% if not st.configured %}No NAS configured yet
+      {% elif not st.worker_ok %}The worker is not responding
+      {% elif st.error %}{{ st.error }} file{{ 's' if st.error != 1 }} could not be indexed
+      {% elif dup_busy %}{{ 'Deleting moved duplicates' if job.kind == 'purge_dups' else 'Moving duplicates' if job.kind == 'resolve_dups' else 'Cleaning up old duplicates' }}
+      {% elif busy %}Indexing{% if st.eta %}, about {{ st.eta|dur }} left{% endif %}
+      {% else %}Everything is up to date{% endif %}</b>
+    <span class="hint">Worker {% if st.worker_age is not none %}seen {{ st.worker_age|dur }} ago{% else %}never seen{% endif %}
+      {% if not st.configured %}. <a href="/settings">Open Settings</a>{% endif %}</span>
+  </div>
+  <form action="/rescan" method="post" hx-boost="false" data-busy="Queueing the scan">
+    <input type="hidden" name="path" value=""><input type="hidden" name="next" value="/system">
+    <button class="btn"><svg class="ic"><use href="#i-refresh"/></svg>Scan now</button>
+  </form>
+</div>
+
+<div class="syshero">
+  <section class="syscard heroring">
+    <div class="ring" style="--p:{{ st.pct }}" role="progressbar" aria-valuenow="{{ st.pct }}" aria-valuemin="0" aria-valuemax="100">
+      <div><b>{{ st.pct }}<small>%</small></b><span>indexed</span></div>
+    </div>
+    <p class="ringtext"><b>{{ '{:,}'.format(st.done) }}</b> of {{ '{:,}'.format(st.total) }} files</p>
+    {% if st.per_min %}<p class="hint">{{ '%.1f'|format(st.per_min) }} files per minute</p>{% endif %}
+  </section>
+
+  <div class="kpis">
+    <a class="kpi" href="/system"><span class="k">Waiting</span><b>{{ '{:,}'.format(st.pending) }}</b><span class="s">{{ 'in the queue' if st.pending else 'nothing to do' }}</span></a>
+    <div class="kpi {{ 'is-bad' if st.error }}"><span class="k">Failed</span><b>{{ st.error }}</b><span class="s">{{ 'see Problems below' if st.error else 'all good' }}</span></div>
+    <div class="kpi"><span class="k">Skipped</span><b>{{ st.skipped }}</b><span class="s">too large or excluded</span></div>
+    <div class="kpi"><span class="k">Folders</span><b>{{ '{:,}'.format(st.folders) }}</b><span class="s">in the index</span></div>
+    <a class="kpi {{ 'is-accent' if st.dup_groups[0] }}" href="/duplicates"><span class="k">Duplicates</span><b>{{ st.dup_groups[0] }}</b><span class="s">{% if st.dup_groups[0] %}{{ st.dup_groups[1]|human_size }} to reclaim{% else %}groups to review{% endif %}</span></a>
+    <div class="kpi"><span class="k">Searchable</span><b>{% if st.meili_err %}offline{% else %}{{ '{:,}'.format(st.meili_docs) }}{% endif %}</b><span class="s">{{ 'search is down' if st.meili_err else 'documents in search' }}</span></div>
+  </div>
+</div>
+
+<div class="syscols">
+  <section class="syscard">
+    <h2>Scanning</h2>
+    {% if st.last_scan %}
+    <dl class="info">
+      <dt>Status</dt><dd>
+        {% if st.last_scan.status == 'running' %}<span class="dot busy"></span>Scanning now
+        {% elif st.last_scan.status == 'pending' %}<span class="dot busy"></span>Queued
+        {% elif st.last_scan.status == 'failed' %}<span class="dot bad"></span>Last scan failed
+        {% else %}<span class="dot ok"></span>Finished{% endif %}</dd>
+      <dt>Last run</dt><dd>{{ st.last_scan.started_at|ago if st.last_scan.started_at else 'waiting' }}{% if st.last_scan.finished_at and st.last_scan.started_at %}, took {{ (st.last_scan.finished_at - st.last_scan.started_at).total_seconds()|dur }}{% endif %}</dd>
+      <dt>Next scan</dt><dd>{% if st.next_scan %}{{ st.next_scan|until }} <span class="hint">(every {{ st.interval_min }} min)</span>{% else %}manual only{% endif %}</dd>
+      <dt>Skipping</dt><dd>{{ st.excludes|join(', ') or 'nothing' }}</dd>
+    </dl>
+    {% if st.last_scan.error %}<p class="bad">{{ st.last_scan.error }}</p>{% endif %}
+    {% else %}<p class="hint">No scan has run yet.</p>{% endif %}
+  </section>
+
+  <section class="syscard">
+    <h2>Duplicates</h2>
+    {% if dup_busy and jp.get('total') %}
+      <div class="meter"><i style="width:{{ (100 * jp.get('done', 0) / jp.total)|int }}%"></i></div>
+      <p class="hint">{{ jp.get('done', 0) }} of {{ jp.total }} done</p>
+    {% endif %}
+    <dl class="info">
+      <dt>Status</dt><dd>{% if dup_busy %}<span class="dot busy"></span>Working{% elif st.hash_jobs %}<span class="dot busy"></span>Fingerprinting{% else %}<span class="dot ok"></span>Idle{% endif %}</dd>
+      <dt>Fingerprints</dt><dd>{{ '{:,}'.format(st.hashed) }} of {{ '{:,}'.format(st.total) }}{% if st.hash_jobs %} <span class="hint">({{ st.hash_jobs }} queued)</span>{% endif %}</dd>
+      <dt>Quarantine</dt><dd>{{ st.quar.files }} file{{ 's' if st.quar.files != 1 }} <span class="hint">({{ st.quar.size|human_size }})</span></dd>
+      <dt>Auto delete</dt><dd>{% if st.quar.days > 0 %}after {{ st.quar.days }} days{% if st.quar.files and st.quar.due_in is not none %} <span class="hint">(next {{ 'due now' if st.quar.due_in <= 0 else 'in ' ~ (st.quar.due_in|dur) }})</span>{% endif %}{% else %}off{% endif %}</dd>
+      {% if job and not dup_busy %}<dt>Last job</dt><dd>{{ job.kind|replace('_', ' ') }} <span class="hint">{{ 'failed' if job.status == 'failed' else 'finished' }} {{ job.finished_at|ago if job.finished_at else '' }}</span></dd>{% endif %}
+    </dl>
+  </section>
+
+  <section class="syscard">
+    <h2>Services</h2>
+    <dl class="info">
+      <dt>Search</dt><dd>{% if st.meili_err %}<span class="dot bad"></span>unavailable{% else %}<span class="dot ok"></span>running{% if st.meili_busy %}, updating{% endif %}{% endif %}</dd>
+      <dt>Worker</dt><dd><span class="dot {{ 'ok' if st.worker_ok else 'bad' }}"></span>{{ 'running' if st.worker_ok else 'not responding' }}</dd>
+      <dt>Queue</dt><dd>{{ st.jobs.get('pending', 0) }} waiting, {{ st.jobs.get('running', 0) }} running{% if st.jobs.get('failed') %}, <span class="bad">{{ st.jobs.get('failed') }} failed</span>{% endif %}</dd>
+      <dt>Disk free</dt><dd>{{ '%.0f'|format(st.disk_free_gb) }} GB <span class="hint">of {{ '%.0f'|format(st.disk_total_gb) }} GB</span></dd>
+    </dl>
+    <div class="meter thin" title="Disk used"><i style="width:{{ (100 - 100 * st.disk_free_gb / st.disk_total_gb)|int }}%"></i></div>
+    {% if st.meili_docs is not none and st.meili_docs != st.done + st.skipped + st.error and st.pending == 0 %}
+      <p class="hint">Search holds {{ st.meili_docs }} documents but {{ st.done + st.skipped + st.error }} files are indexed. A rescan will fix the difference.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="syscard wide">
+  <h2>Working on now</h2>
+  {% if st.running %}
+    <ul class="sysrows">
+      {% for kind, started, path in st.running %}
+      <li><span class="pill">{{ kind|replace('_', ' ') }}</span><span class="path">{{ path or 'whole share' }}</span><span class="hint">{{ started|ago if started else '' }}</span></li>
+      {% endfor %}
+    </ul>
+  {% else %}<p class="hint">Nothing is running.</p>{% endif %}
+</section>
+
+{% if st.errors or st.failed_jobs %}
+<section class="syscard wide">
+  <h2>Problems</h2>
+  <ul class="sysrows">
+    {% for n in st.errors %}
+    <li><span class="pill bad">file</span><span class="path"><a href="/doc/{{ n.id }}">{{ n.path }}</a><br><span class="hint">{{ n.error }}</span></span></li>
+    {% endfor %}
+    {% for j in st.failed_jobs %}
+    <li><span class="pill bad">{{ j.kind|replace('_', ' ') }}</span><span class="path">{{ j.error }}</span></li>
+    {% endfor %}
+  </ul>
+  {% if st.error %}
+  <form action="/settings/retry-failed" method="post" hx-boost="false" class="inline" data-busy="Queueing the retry">
+    <input type="hidden" name="next" value="/system">
+    <button class="btn">Retry failed files</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}

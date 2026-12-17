@@ -1,0 +1,10 @@
+{% set p = (job.payload or {}) if job else {} %}
+{% set total = p.get('total', 0) %}{% set done = p.get('done', 0) %}
+<div class="busybox big" role="status" aria-live="polite">
+  <span class="spinner"></span>
+  <div>
+    <b>{% if job and job.kind == 'purge_dups' %}Deleting moved duplicates{% else %}Moving duplicates to the quarantine folder{% endif %}</b>
+    <span class="hint">{% if job and job.status == 'pending' %}Waiting for the worker to pick this up.{% elif total %}{{ done }} of {{ total }} {{ 'files' if job.kind == 'purge_dups' else 'groups' }} done{% if p.get('moved') %}, {{ p.get('moved') }} copies moved{% endif %}.{% else %}Starting.{% endif %} You can leave this page, it keeps running.</span>
+    {% if total %}<div class="meter"><i style="width:{{ (100 * done / total)|int }}%"></i></div>{% endif %}
+  </div>
+</div>

@@ -1,0 +1,11 @@
+# Local test NAS. Use together with the main file:
+#   docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
+# In docman Settings use: host "samba", share "documents", user "tester", password "testpass".
+# Files land in ./data/sandbox on this machine. Nothing touches a real NAS.
+services:
+  samba:
+    image: dperson/samba
+    restart: unless-stopped
+    # the last "vfs objects" line wins: plain files only, so rename and delete work on a Mac bind mount
+    command: -u "tester;testpass" -s "documents;/share;yes;no;no;tester" -g "vfs objects = catia" -p
+    volumes: ["./data/sandbox:/share"]

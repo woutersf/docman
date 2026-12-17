@@ -1,0 +1,39 @@
+<article class="upcard {{ u.status }}" id="up-{{ u.id }}"
+  {% if u.status == 'analyzing' %}hx-get="/upload/card/{{ u.id }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  <h3>{{ u.filename }}</h3>
+  {% if u.status == 'analyzing' %}
+    <p class="hint">Reading and classifying…</p>
+  {% elif u.status == 'proposed' or u.status == 'needs_create' %}
+    {% if u.error %}<p class="bad">{{ u.error }}</p>{% endif %}
+    {% if u.reason %}<p class="hint">{{ u.reason }}</p>{% endif %}
+    {% set dups = dups_of(u) %}
+    {% if dups %}
+    <p class="warn dupwarn"><strong>Already on the NAS.</strong> An identical file exists:
+      {% for d in dups %}<a href="/doc/{{ d.id }}">{{ d.path }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+      Approving adds another copy. Cancel to skip it.</p>
+    {% endif %}
+    {% if u.text %}<p class="snip">{{ u.text[:240] }}</p>{% endif %}
+    {% if u.status == 'needs_create' %}
+      <p class="ask">Folder <strong>{{ u.folder }}</strong> does not exist. Create it?</p>
+      <form hx-post="/upload/card/{{ u.id }}/approve" hx-target="#up-{{ u.id }}" hx-swap="outerHTML" hx-boost="false" class="row" data-busy="Creating the folder and filing">
+        <input type="hidden" name="folder" value="{{ u.folder }}"><input type="hidden" name="name" value="{{ u.new_name }}">
+        <input type="hidden" name="create" value="1">
+        <button class="btn primary">Yes, create and file</button>
+        <button class="btn" type="button" hx-post="/upload/card/{{ u.id }}/reset" hx-target="#up-{{ u.id }}" hx-swap="outerHTML" hx-boost="false">No, choose another folder</button>
+      </form>
+    {% else %}
+      <form hx-post="/upload/card/{{ u.id }}/approve" hx-target="#up-{{ u.id }}" hx-swap="outerHTML" hx-boost="false" class="row" data-busy="Writing to the NAS">
+        <label>Folder <input name="folder" list="folders" value="{{ u.folder }}" placeholder="(root)"></label>
+        <label>File name <input name="name" value="{{ u.new_name or u.filename }}"></label>
+        <button class="btn primary">Approve</button>
+        <button class="btn" type="button" hx-post="/upload/card/{{ u.id }}/cancel" hx-target="#up-{{ u.id }}" hx-swap="outerHTML" hx-boost="false">Cancel</button>
+      </form>
+    {% endif %}
+  {% elif u.status == 'filed' %}
+    <p class="ok">Filed. <a href="/doc/{{ u.node_id }}">Open document</a></p>
+  {% elif u.status == 'cancelled' %}
+    <p class="hint">Cancelled, nothing was written.</p>
+  {% else %}
+    <p class="bad">{{ u.error }}</p>
+  {% endif %}
+</article>

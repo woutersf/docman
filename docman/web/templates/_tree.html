@@ -1,0 +1,17 @@
+{% macro branch(nodes) %}
+<ul>
+{% for it in nodes %}{% set n = it.node %}
+  <li>
+  {% if it.has_kids %}
+    <details{% if it.open %} open{% endif %}{% if it.kids is none %} hx-get="/tree/{{ n.id }}" hx-trigger="toggle once" hx-target="find .kids" hx-swap="innerHTML"{% endif %}>
+      <summary><svg class="ic chev"><use href="#i-chevron"/></svg><a href="/browse/{{ quote(n.path) }}" hx-target="#main"{% if n.path == path %} aria-current="page"{% endif %}>{{ n.name }}</a></summary>
+      <div class="kids">{% if it.kids is not none %}{{ branch(it.kids) }}{% endif %}</div>
+    </details>
+  {% else %}
+    <a class="leaf" href="/browse/{{ quote(n.path) }}" hx-target="#main"{% if n.path == path %} aria-current="page"{% endif %}>{{ n.name }}</a>
+  {% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% endmacro %}
+{{ branch(nodes) }}

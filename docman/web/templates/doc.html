@@ -1,0 +1,48 @@
+{% extends layout %}
+{% block title %}DocMan - {{ node.name }}{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <ol class="crumbs">
+    {% for label, p in crumbs %}<li><a href="/browse/{{ quote(p) }}">{{ label }}</a></li>{% endfor %}
+    <li aria-current="page">{{ node.name }}</li>
+  </ol>
+</div>
+<div class="docbar">
+  <h1>{{ node.name }}</h1>
+  <div class="buttons">
+    <a class="btn primary" href="/file/{{ node.id }}/download" hx-boost="false"><svg class="ic"><use href="#i-download"/></svg>Download</a>
+    {% if finder %}<a class="btn" href="{{ finder }}" hx-boost="false"><svg class="ic"><use href="#i-open"/></svg>Open folder in Finder</a>{% endif %}
+    {% if smb_path %}<button class="btn" type="button" data-copy="{{ smb_path }}"><svg class="ic"><use href="#i-copy"/></svg><span>Copy SMB path</span></button>{% endif %}
+  </div>
+</div>
+<section class="docmeta">
+  <div class="thumb docthumb">
+    {% if node.has_thumb %}<img src="/thumb/{{ node.id }}" alt="">{% else %}<span class="ph"><svg class="ic lg"><use href="#i-file"/></svg><b>{{ node.ext or 'file' }}</b></span>{% endif %}
+  </div>
+  <div class="docinfo">
+    <dl class="info">
+      <dt>Size</dt><dd>{{ node.size|human_size }}</dd>
+      <dt>Modified</dt><dd>{{ node.mtime|date }}</dd>
+      <dt>Folder</dt><dd><a href="/browse/{{ quote(folder) }}">{{ folder or 'Home' }}</a></dd>
+      <dt>Status</dt><dd>{{ node.status }}{% if node.error %}: {{ node.error }}{% endif %}</dd>
+    </dl>
+    {% if node.snippet %}<p class="snip">{{ node.snippet[:260] }}{% if node.text_len > 260 %}…{% endif %}</p>{% endif %}
+  </div>
+</section>
+{% if viewer in ('pdf', 'image', 'text', 'video') %}
+<details class="preview" id="preview">
+  <summary><svg class="ic chev"><use href="#i-chevron"/></svg>Preview <span class="hint">click to show</span></summary>
+  <div class="viewer">
+    {% if viewer == 'pdf' %}<iframe loading="lazy" src="/file/{{ node.id }}/inline#navpanes=0&view={{ 'Fit' if node.ext in ['ppt','pptx','odp'] else 'FitH' }}" title="{{ node.name }}"></iframe>
+    {% elif viewer == 'video' %}<video controls playsinline preload="none"{% if node.has_thumb %} poster="/thumb/{{ node.id }}"{% endif %}><source src="/file/{{ node.id }}/inline" type="{{ video_type }}">Your browser cannot play this video. Use Download.</video>
+    {% elif viewer == 'image' %}<img loading="lazy" src="/file/{{ node.id }}/inline" alt="{{ node.name }}">
+    {% else %}<pre>{{ text }}</pre>{% endif %}
+  </div>
+</details>
+{% else %}
+<p class="hint">No inline preview for this file type. Use Download.</p>
+{% endif %}
+{% if text and viewer != 'text' %}
+<details class="ocr"><summary>Extracted text</summary><pre>{{ text }}</pre></details>
+{% endif %}
+{% endblock %}

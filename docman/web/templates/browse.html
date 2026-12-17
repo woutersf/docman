@@ -1,0 +1,83 @@
+{% extends layout %}
+{% block title %}DocMan - {{ node.name if node and node.name else 'Documents' }}{% endblock %}
+{% block content %}
+{% set dirs = entries|selectattr('is_dir')|list %}
+{% set files = entries|rejectattr('is_dir')|list %}
+<div class="toolbar">
+  <ol class="crumbs">
+    {% for label, p in crumbs %}<li><a href="/browse/{{ quote(p) }}">{{ label }}</a></li>{% endfor %}
+  </ol>
+  <div class="tools">
+    <span class="seg" role="group" aria-label="View">
+      <a href="?view=grid" title="Grid"{% if view == 'grid' %} aria-current="true"{% endif %}><svg class="ic"><use href="#i-grid"/></svg><span class="sr">Grid</span></a>
+      <a href="?view=list" title="List"{% if view == 'list' %} aria-current="true"{% endif %}><svg class="ic"><use href="#i-list"/></svg><span class="sr">List</span></a>
+    </span>
+    {% if not empty_root %}
+    <button class="btn act" type="button" data-dialog="#dlg-upload"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+    <button class="btn act" type="button" data-dialog="#dlg-folder"><svg class="ic"><use href="#i-folder"/></svg>New folder</button>
+    {% endif %}
+    {% if finder %}<a class="btn ghost" href="{{ finder }}" hx-boost="false" title="Open this folder in Finder or your file manager"><svg class="ic"><use href="#i-open"/></svg><span class="lbl">Open in Finder</span></a>{% endif %}
+    <form action="/rescan" method="post" hx-boost="false"><input type="hidden" name="path" value="{{ path }}"><button class="btn ghost" title="Rescan this folder"><svg class="ic"><use href="#i-refresh"/></svg><span class="lbl">Rescan</span></button></form>
+  </div>
+</div>
+
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+{% if empty_root %}
+  <div class="empty-state"><svg class="ic xl"><use href="#i-folder"/></svg><h2>Nothing indexed yet</h2>
+  <p>Add your NAS details in <a href="/settings">Settings</a>, then press Rescan.</p></div>
+{% elif not entries %}
+  <div class="empty-state"><svg class="ic xl"><use href="#i-folder"/></svg><h2>This folder is empty</h2></div>
+{% else %}
+{% if dirs %}
+<ul class="folders">
+  {% for e in dirs %}
+  <li><a href="/browse/{{ quote(e.path) }}"><svg class="ic"><use href="#i-folder"/></svg><span>{{ e.name }} <span class="count">({{ counts.get(e.id, 0) }})</span></span></a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if files %}
+<ul class="files {{ view }}">
+  {% for e in files %}
+  <li>
+    <a href="/doc/{{ e.id }}">
+      <span class="thumb{{ ' is-video' if e.kind == 'video' }}">
+        {% if e.has_thumb %}<img loading="lazy" src="/thumb/{{ e.id }}" alt="">
+        {% else %}<span class="ph"><svg class="ic lg"><use href="#i-file"/></svg><b>{{ e.ext or 'file' }}</b></span>{% endif %}
+        {% if e.status == 'pending' %}<span class="chip">Indexing</span>{% elif e.status == 'error' %}<span class="chip bad">Failed</span>{% endif %}
+      </span>
+      <span class="text">
+        <span class="name">{{ e.name }}</span>
+        <span class="meta">{{ e.size|human_size }} · {{ e.mtime|date }}</span>
+        {% if view == 'list' and e.snippet %}<span class="snip">{{ e.snippet[:140] }}</span>{% endif %}
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if total > entries|length %}<p class="more"><a class="btn" href="?view={{ view }}&limit={{ limit * 4 }}">Show more ({{ total - entries|length }} hidden)</a></p>{% endif %}
+{% endif %}
+{% if not empty_root %}
+<dialog id="dlg-upload">
+  <form method="post" action="/folder/upload" enctype="multipart/form-data" hx-boost="false" class="dropzone" data-dropzone data-busy="Uploading to the NAS">
+    <h2>Upload to {{ node.name or 'Home' }}</h2>
+    <input type="hidden" name="folder" value="{{ path }}">
+    <svg class="ic xl" aria-hidden="true"><use href="#i-upload"/></svg>
+    <p class="dz-title"><span class="dz-drag">Drag files here</span><span class="dz-tap">Add files</span></p>
+    <p class="hint dz-or">or</p>
+    <input type="file" name="files" multiple required aria-label="Choose files">
+    <ul class="picked" aria-live="polite"></ul>
+    <p class="hint">Saved here exactly as they are. Use "Add documents" if the AI should pick the folder.</p>
+    <div class="row"><button class="btn primary">Upload</button><button class="btn" type="button" data-close>Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="dlg-folder">
+  <form method="post" action="/folder/new" hx-boost="false" class="newfolder" data-busy="Creating the folder">
+    <h2>New folder in {{ node.name or 'Home' }}</h2>
+    <input type="hidden" name="parent" value="{{ path }}">
+    <label>Name <input name="name" required maxlength="120" autocomplete="off" autofocus></label>
+    <div class="row"><button class="btn primary">Create and open</button><button class="btn" type="button" data-close>Cancel</button></div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

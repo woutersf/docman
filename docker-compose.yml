@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: docman
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: docman
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docman"]
+      interval: 5s
+      retries: 10
+
+  search:
+    image: getmeili/meilisearch:v1.12
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set in .env}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    volumes: [meili:/meili_data]
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      search: {condition: service_started}
+    env_file: .env
+    environment: &appenv
+      DATABASE_URL: postgresql+psycopg://docman:${POSTGRES_PASSWORD}@db:5432/docman
+      MEILI_URL: http://search:7700
+    volumes: [data:/data]
+    ports: ["${WEB_PORT:-8080}:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  worker:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      search: {condition: service_started}
+      web: {condition: service_started}
+    env_file: .env
+    environment: *appenv
+    volumes: [data:/data]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    command: ["python", "-m", "docman.worker"]
+
+volumes:
+  pgdata:
+  meili:
+  data:

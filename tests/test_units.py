@@ -1,0 +1,80 @@
+import pytest
+
+from docman import ai, smb
+from docman.extract import kind_of
+
+CFG = {"smb_host": "nas", "smb_share": "docs", "smb_root": "Archive"}
+
+
+def test_unc_builds_windows_path():
+    assert smb.unc(CFG, "a/b.pdf") == "\\\\nas\\docs\\Archive\\a\\b.pdf"
+    assert smb.unc({**CFG, "smb_root": ""}, "") == "\\\\nas\\docs"
+
+
+def test_clean_rel_blocks_traversal():
+    with pytest.raises(ValueError):
+        smb.clean_rel("a/../../etc")
+    assert smb.clean_rel("/a//b/") == "a/b"
+
+
+def test_parse_answer_strips_fences_and_illegal_chars():
+    raw = '```json\n{"folder": "Education/Master", "filename": "2020: Diploma?.pdf", "reason": "x"}\n```'
+    out = ai.parse_answer(raw, "scan.pdf")
+    assert out == {"folder": "Education/Master", "filename": "2020 Diploma.pdf", "reason": "x"}
+
+
+def test_parse_answer_rejects_traversal():
+    with pytest.raises(ValueError):
+        ai.parse_answer('{"folder": "../x"}', "a.pdf")
+
+
+def test_kind_of():
+    assert kind_of("PDF") == "pdf" and kind_of("docx") == "office" and kind_of("zip") == "other"
+
+
+def test_ignored_names():
+    assert smb.is_ignored("@eaDir") and smb.is_ignored("~$tmp.docx") and not smb.is_ignored("a.pdf")
+
+
+def test_extension_is_forced_to_original():
+    out = ai.parse_answer('{"folder": "Officieel", "filename": "2020-06-30 Diploma.pdf"}', "scan.txt")
+    assert out["filename"] == "2020-06-30 Diploma.txt"
+    out = ai.parse_answer('{"folder": "Officieel", "filename": "2020-06-30 Diploma"}', "scan.PDF")
+    assert out["filename"] == "2020-06-30 Diploma.PDF"
+
+
+def test_folder_name_cleaning():
+    from docman.jobs import clean_folder_name
+    assert clean_folder_name('  2026 / Ski: "trip"? ') == "2026  Ski trip"
+    assert clean_folder_name("..hidden") == "hidden"
+    with pytest.raises(ValueError):
+        clean_folder_name("..")
+    with pytest.raises(ValueError):
+        clean_folder_name("  /// ")
+
+
+def test_exclude_matching():
+    pats = smb.parse_excludes("_Duplicates\n Officieel/Huis/ ,\n\n")
+    assert pats == ["_duplicates", "officieel/huis"]
+    assert smb.is_excluded("_Duplicates", "_Duplicates", pats)
+    assert smb.is_excluded("docs/_duplicates", "_duplicates", pats)  # any depth, any case
+    assert smb.is_excluded("Officieel/huis", "huis", pats)
+    assert not smb.is_excluded("Other/huis", "huis", pats)  # path entries are exact
+    assert not smb.is_excluded("docs", "docs", pats)
+
+
+def test_heic_is_an_image_that_needs_conversion():
+    from docman import extract
+    assert extract.kind_of("HEIC") == "image"
+    assert "heic" in extract.BROWSER_UNSAFE
+
+
+def test_duplicate_keeper_prefers_a_descriptive_name_in_a_specific_folder():
+    from types import SimpleNamespace as N
+    from docman import dedupe
+    good = N(id=1, name="2026-01-05 Energy bill.pdf", path="documenten/2026/2026-01-05 Energy bill.pdf", mtime=200)
+    junk = N(id=2, name="IMG_2041 (1).pdf", path="documenten/Downloads/IMG_2041 (1).pdf", mtime=100)
+    assert dedupe.suggest([junk, good]) == 1
+    older = N(id=3, name="a.pdf", path="x/a.pdf", mtime=100)
+    newer = N(id=4, name="a.pdf", path="x/a.pdf", mtime=200)
+    assert dedupe.suggest([newer, older]) == 3

@@ -1,0 +1,13 @@
+{% extends layout %}
+{% block title %}DocMan - Filing proposals{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <h1>Filing proposals</h1>
+  <form action="/upload/{{ batch }}/approve-all" method="post" hx-boost="false" class="inline" data-busy="Writing the files to the NAS">
+    <button class="btn primary">Approve all proposals</button>
+  </form>
+</div>
+<p class="hint">"Approve all proposals" files every document whose folder already exists. A document that needs a new folder asks you first.</p>
+<datalist id="folders">{% for f in folders %}<option value="{{ f }}">{% endfor %}</datalist>
+{% for u in ups %}{% include "_upload_card.html" %}{% endfor %}
+{% endblock %}

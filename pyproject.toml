@@ -1,0 +1,32 @@
+[project]
+name = "docman"
+version = "0.1.0"
+description = "Self-hosted document explorer, OCR search and AI filing for an SMB share"
+requires-python = ">=3.9"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "jinja2>=3.1",
+  "python-multipart>=0.0.9",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "smbprotocol>=1.14",
+  "pillow>=10.4",
+  "pillow-heif>=0.18",
+  "itsdangerous>=2.2",
+  "cryptography>=43",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["docman", "docman.web"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"

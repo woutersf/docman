@@ -1,0 +1,15 @@
+{% extends layout %}
+{% block title %}DocMan - Add documents{% endblock %}
+{% block content %}
+<h1>Add documents</h1>
+{% for w in warnings %}<p class="warn">{{ w }} <a href="/settings">Open Settings</a></p>{% endfor %}
+<p>Drop one or many files below. docman reads them (OCR when needed), asks the AI where they belong, and shows you a proposal. Nothing is written to the NAS until you approve.</p>
+<form method="post" action="/upload" enctype="multipart/form-data" hx-boost="false" class="dropzone" data-dropzone data-busy="Uploading your files">
+  <svg class="ic xl" aria-hidden="true"><use href="#i-upload"/></svg>
+  <p class="dz-title"><span class="dz-drag">Drag files here</span><span class="dz-tap">Add files</span></p>
+  <p class="hint dz-or">or</p>
+  <input type="file" name="files" multiple required aria-label="Choose files">
+  <ul class="picked" aria-live="polite"></ul>
+  <button class="btn primary">Upload and analyse</button>
+</form>
+{% endblock %}

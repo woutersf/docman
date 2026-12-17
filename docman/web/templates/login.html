@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocMan - Log in</title><link rel="stylesheet" href="/static/style.css?v={{ asset_v }}"></head>
+<body class="login">
+<form method="post" action="/login" class="card-form" data-busy="Logging in">
+  <h1>docman</h1>
+  {% if error %}<p class="bad">{{ error }}</p>{% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Password <input type="password" name="password" autofocus required></label>
+  <button class="primary">Log in</button>
+</form>
+</body></html>
