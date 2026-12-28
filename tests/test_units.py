@@ -98,3 +98,38 @@ def test_stream_reconnects_after_empty_read(monkeypatch):
     calls.update(n=0, reconnect=0)
     assert b"".join(smb.stream({}, "x", expect=0)) == b""  # an empty file is not retried
     assert calls["reconnect"] == 0
+
+
+def test_duplicate_detection_ignores_chosen_folders():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from docman import dedupe, settings_store
+    from docman.models import Base, Node
+
+    eng = create_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    s = sessionmaker(eng, expire_on_commit=False)()
+
+    def add(path, sha="a" * 64):
+        s.add(Node(path=path, name=path.rsplit("/", 1)[-1], is_dir=False, size=10, sha256=sha))
+
+    add("docs/report.pdf")
+    add("Backup/old/report.pdf")      # inside a folder called backup, one level down
+    add("projects/backup/report.pdf")  # a folder called backup at another depth
+    add("backups/report.pdf")          # not the same name, must not match
+    s.commit()
+    assert dedupe.extra_copies(s) == 3  # nothing ignored yet: four identical files
+    settings_store.save(s, {"dup_ignore_folders": "backup"})
+    assert dedupe.extra_copies(s) == 1  # docs/report.pdf and backups/report.pdf remain
+    groups, total, _ = dedupe.groups(s)
+    assert total == 1 and sorted(f.path for f in groups[0].files) == ["backups/report.pdf", "docs/report.pdf"]
+    settings_store.save(s, {"dup_ignore_folders": "docs\nbackups"})
+    assert dedupe.extra_copies(s) == 1  # the two ignored ones leave Backup/old and projects/backup
+    settings_store.save(s, {"dup_ignore_folders": "projects/backup, backups, docs"})
+    assert dedupe.extra_copies(s) == 0  # only Backup/old/report.pdf is left, alone
+    add("_Inbox/report.pdf")
+    add("xInbox/report.pdf")
+    s.commit()
+    settings_store.save(s, {"dup_ignore_folders": "_inbox"})  # the underscore is not a wildcard
+    assert sorted(f.path for g in dedupe.groups(s)[0] for f in g.files) == sorted(
+        ["Backup/old/report.pdf", "backups/report.pdf", "docs/report.pdf", "projects/backup/report.pdf", "xInbox/report.pdf"])

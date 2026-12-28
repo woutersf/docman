@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, not_, or_, select, true
 from sqlalchemy.orm import Session
 
 from . import search, smb
@@ -22,6 +22,20 @@ QUARANTINE = "_Duplicates"
 # names that suggest a copy or a dumping ground, so a better named sibling is preferred
 _JUNK = re.compile(r"\(\d+\)|\bcopy\b|\bkopie\b|\bcopie\b|\bcopia\b|^img_|^scan\d*|^document\d*\.|^untitled|^new ", re.I)
 _DUMP = re.compile(r"(^|/)(_?inbox|downloads?|desktop|tmp|temp|nieuwe map|new folder)(/|$)", re.I)
+
+
+def not_ignored(s: Session):
+    """SQL condition: the file is not inside a folder the user told duplicate detection to ignore.
+    Same notation as the indexing skip list: a bare name matches a folder of that name at any depth,
+    an entry with a slash matches that exact folder."""
+    pats = smb.parse_excludes(load(s)["dup_ignore_folders"])
+    lp, conds = func.lower(Node.path), []
+    for p in pats:
+        e = p.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conds.append(lp.like(e + "/%", escape="\\"))
+        if "/" not in p:
+            conds.append(lp.like("%/" + e + "/%", escape="\\"))
+    return not_(or_(*conds)) if conds else true()
 
 
 @dataclass
@@ -58,9 +72,10 @@ def _kept(s: Session) -> set:
 def groups(s: Session, limit: int = 40, kept: bool = False) -> tuple:
     """Returns (groups, total_groups, total_wasted_bytes) for the hashes that are shown."""
     k = _kept(s)
+    ok = not_ignored(s)
     rows = s.execute(
         select(Node.sha256, func.count().label("c"), func.max(Node.size).label("sz"))
-        .where(~Node.is_dir, Node.sha256.isnot(None), Node.size > 0)
+        .where(~Node.is_dir, Node.sha256.isnot(None), Node.size > 0, ok)
         .group_by(Node.sha256).having(func.count() > 1)
     ).all()
     rows = [r for r in rows if (r.sha256 in k) == kept]
@@ -68,7 +83,7 @@ def groups(s: Session, limit: int = 40, kept: bool = False) -> tuple:
     total_wasted = sum(r.sz * (r.c - 1) for r in rows)
     out = []
     for r in rows[:limit]:  # limit=0 skips building groups, only the totals are wanted
-        files = list(s.scalars(select(Node).where(Node.sha256 == r.sha256, ~Node.is_dir)
+        files = list(s.scalars(select(Node).where(Node.sha256 == r.sha256, ~Node.is_dir, ok)
                                .order_by(Node.path)))
         out.append(Group(r.sha256, r.sz, files, suggest(files)))
     return out, len(rows), total_wasted
@@ -79,7 +94,7 @@ def kept_count(s: Session) -> int:
     if not k:
         return 0
     return s.scalar(select(func.count()).select_from(
-        select(Node.sha256).where(Node.sha256.in_(k), ~Node.is_dir).group_by(Node.sha256)
+        select(Node.sha256).where(Node.sha256.in_(k), ~Node.is_dir, not_ignored(s)).group_by(Node.sha256)
         .having(func.count() > 1).subquery()))
 
 
@@ -101,7 +116,7 @@ def ensure_quarantine_excluded(s: Session) -> bool:
 
 def resolve(s: Session, sha: str, keep_id: int) -> int:
     """Keep one copy, move the others into the quarantine folder. Returns how many were moved."""
-    files = list(s.scalars(select(Node).where(Node.sha256 == sha, ~Node.is_dir)))
+    files = list(s.scalars(select(Node).where(Node.sha256 == sha, ~Node.is_dir, not_ignored(s))))
     if keep_id not in {f.id for f in files}:
         raise ValueError("The chosen file is not part of this group")
     cfg = load(s)
@@ -214,6 +229,6 @@ def extra_copies(s: Session) -> int:
     """How many files are redundant copies, ignoring groups the user chose to keep. Shown in the menu."""
     k = _kept(s)
     rows = s.execute(
-        select(Node.sha256, func.count().label("c")).where(~Node.is_dir, Node.sha256.isnot(None), Node.size > 0)
+        select(Node.sha256, func.count().label("c")).where(~Node.is_dir, Node.sha256.isnot(None), Node.size > 0, not_ignored(s))
         .group_by(Node.sha256).having(func.count() > 1)).all()
     return sum(r.c - 1 for r in rows if r.sha256 not in k)

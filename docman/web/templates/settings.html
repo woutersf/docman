@@ -33,6 +33,9 @@
     <label>Skip files larger than (MB) <input name="max_file_mb" value="{{ cfg.max_file_mb }}"></label>
   </fieldset>
   <fieldset><legend>Duplicates</legend>
+    <label>Folders to ignore for duplicate detection (one name or path per line)
+      <textarea name="dup_ignore_folders" rows="3" placeholder="backup">{{ cfg.dup_ignore_folders }}</textarea></label>
+    <p class="hint">Files in these folders are never listed as duplicates and are never moved. They stay indexed and searchable. A plain name matches every folder with that name, at any depth. Use a path like <code>Officieel/huis</code> for one exact folder, which includes everything below it. Applies right away, no rescan needed.</p>
     <label>Delete moved duplicates after (days, 0 = never) <input name="dup_keep_days" value="{{ cfg.dup_keep_days }}" inputmode="numeric"></label>
     <p class="hint">Duplicates you resolve are first moved to the <code>_Duplicates</code> folder on the NAS. They stay there for this many days, then docman deletes them for good. Only files docman moved are ever deleted. Other files in that folder are never touched.</p>
   </fieldset>

@@ -37,6 +37,7 @@ DEFAULTS = {
     "scan_interval_min": "360",
     "max_file_mb": "200",
     "exclude_folders": "_Duplicates",  # one folder name or relative path per line
+    "dup_ignore_folders": "",  # folders (names or paths, one per line) left out of duplicate detection
     "dup_keep_days": "30",  # moved duplicates are deleted after this many days, 0 = never
     "ocr_langs": "nld+fra+eng",
     "ocr_max_pages": "30",
