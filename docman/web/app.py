@@ -371,9 +371,9 @@ def file(request: Request, node_id: int, mode: str, s: Session = Depends(db), _=
         start, end = rng
         headers["Content-Range"] = "bytes %d-%d/%d" % (start, end, n.size)
         headers["Content-Length"] = str(end - start + 1)
-        return StreamingResponse(smb.stream(cfg, n.path, start, end), status_code=206,
+        return StreamingResponse(smb.stream(cfg, n.path, start, end, expect=end - start + 1), status_code=206,
                                  media_type=ctype, headers=headers)
-    return StreamingResponse(smb.stream(cfg, n.path), media_type=ctype, headers=headers)
+    return StreamingResponse(smb.stream(cfg, n.path, expect=n.size), media_type=ctype, headers=headers)
 
 
 def _parse_range(header: Optional[str], size: int):

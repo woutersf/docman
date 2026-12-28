@@ -78,3 +78,23 @@ def test_duplicate_keeper_prefers_a_descriptive_name_in_a_specific_folder():
     older = N(id=3, name="a.pdf", path="x/a.pdf", mtime=100)
     newer = N(id=4, name="a.pdf", path="x/a.pdf", mtime=200)
     assert dedupe.suggest([newer, older]) == 3
+
+
+def test_stream_reconnects_after_empty_read(monkeypatch):
+    from docman import smb
+    calls = {"n": 0, "reconnect": 0}
+
+    def fake_read(cfg, rel, start, end):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return iter(())  # stale connection: nothing comes back
+        return iter([b"abc", b"def"])
+
+    monkeypatch.setattr(smb, "_ensure", lambda cfg: None)
+    monkeypatch.setattr(smb, "_read", fake_read)
+    monkeypatch.setattr(smb, "reconnect", lambda cfg: calls.__setitem__("reconnect", calls["reconnect"] + 1))
+    assert b"".join(smb.stream({}, "x", expect=6)) == b"abcdef"
+    assert calls == {"n": 2, "reconnect": 1}
+    calls.update(n=0, reconnect=0)
+    assert b"".join(smb.stream({}, "x", expect=0)) == b""  # an empty file is not retried
+    assert calls["reconnect"] == 0

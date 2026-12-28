@@ -89,9 +89,16 @@ def download(cfg: dict, rel: str, dest: str) -> None:
             out.write(buf)
 
 
-def stream(cfg: dict, rel: str, start: int = 0, end: Optional[int] = None) -> Iterator[bytes]:
-    """Yield the file, or bytes start..end inclusive. Ranges let browsers seek inside videos."""
+def reconnect(cfg: dict) -> None:
+    """Drop the cached SMB connection and open a fresh one. A long running process can end up with a
+    dead connection (NAS reboot, idle timeout) that fails or silently returns nothing."""
+    global _registered
+    with _lock:
+        _registered = None
     _ensure(cfg)
+
+
+def _read(cfg: dict, rel: str, start: int, end: Optional[int]) -> Iterator[bytes]:
     with smbclient.open_file(unc(cfg, rel), mode="rb") as src:
         if start:
             src.seek(start)
@@ -103,6 +110,25 @@ def stream(cfg: dict, rel: str, start: int = 0, end: Optional[int] = None) -> It
             if left is not None:
                 left -= len(buf)
             yield buf
+
+
+def stream(cfg: dict, rel: str, start: int = 0, end: Optional[int] = None, expect: int = 0) -> Iterator[bytes]:
+    """Yield the file, or bytes start..end inclusive. Ranges let browsers seek inside videos.
+    `expect` is how many bytes the caller promised. When the first read fails or returns nothing
+    although bytes were expected, the connection is renewed and the read is tried once more."""
+    _ensure(cfg)
+    for attempt in (1, 2):
+        sent = False
+        try:
+            for buf in _read(cfg, rel, start, end):
+                sent = True
+                yield buf
+            if sent or not expect or attempt == 2:
+                return
+        except Exception:
+            if sent or attempt == 2:
+                raise
+        reconnect(cfg)
 
 
 def sha256_of(cfg: dict, rel: str) -> str:
