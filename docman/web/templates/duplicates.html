@@ -8,6 +8,12 @@
       <a href="/duplicates" {{ 'aria-current=page' if not kept }}>To review</a>
       <a href="/duplicates?show=kept" {{ 'aria-current=page' if kept }}>Kept{% if kept_count %} ({{ kept_count }}){% endif %}</a>
     </nav>
+    {% if not kept and not active %}
+    <form action="/rescan" method="post" hx-boost="false" class="inline" data-busy="Starting the check">
+      <input type="hidden" name="path" value=""><input type="hidden" name="next" value="/duplicates">
+      <button class="btn" title="Scan the NAS again, fingerprint new or changed files and update this list"{% if scanning %} disabled{% endif %}><svg class="ic"><use href="#i-refresh"/></svg>Re-check for duplicates</button>
+    </form>
+    {% endif %}
     {% if groups and not kept and not active %}
     <button class="btn" type="button" data-dialog="#dlg-all"><svg class="ic"><use href="#i-copy"/></svg>Resolve all</button>
     {% endif %}
@@ -31,10 +37,6 @@
 {% endif %}
 
 {% if not kept %}
-<div class="sysgrid dupstats">
-  <section class="syscard"><h2>Groups</h2><p class="big">{{ total }}</p></section>
-  <section class="syscard"><h2>Wasted space</h2><p class="big">{{ wasted|human_size }}</p></section>
-</div>
 <p class="hint safe">Extra copies are moved to <b>{{ quarantine }}</b> on the NAS first.
   {% if quar.days > 0 %}They are deleted for good after {{ quar.days }} day{{ 's' if quar.days != 1 }} (<a href="/settings">change in Settings</a>).{% else %}They are never deleted automatically (<a href="/settings">change in Settings</a>).{% endif %}</p>
 {% if quar.files %}

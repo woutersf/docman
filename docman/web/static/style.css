@@ -50,7 +50,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 .logout button{display:flex;align-items:center;gap:.75rem;width:100%;padding:.6rem .8rem;border:0;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer}
 .logout button:hover{background:var(--surface-2);color:var(--fg)}
 .logout{margin:0;padding-top:.5rem;border-top:1px solid var(--line)}
-.logout.reindex+.logout{border-top:0;padding-top:0}
 
 /* floating search */
 .content{min-width:0}
@@ -301,9 +300,6 @@ dialog .row,.newfolder .row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5r
 .tabs a:hover{text-decoration:none;color:var(--fg)}
 .tabs a[aria-current]{background:var(--primary-soft);color:var(--primary)}
 .fp{margin:0 0 1rem}
-.dupstats{margin-bottom:1.5rem}
-.dupstats .big{margin:0}
-.dupstats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .safe{margin:0 0 1.25rem}
 .dupgroup{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:1.1rem 1.25rem 1.25rem;margin:0 0 1rem;min-width:0}
 .dupgroup header{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;margin-bottom:.9rem}
@@ -403,4 +399,3 @@ a.kpi:hover{text-decoration:none;border-color:var(--guide);transform:translateY(
 .pickopen{display:flex;align-items:center;gap:.5rem;background:none;border:0;color:var(--fg);cursor:pointer;padding:.35rem .4rem;border-radius:var(--r-sm);text-align:left;font:inherit;min-width:0;overflow-wrap:anywhere}
 .pickopen:hover{background:var(--surface)}
 
-@media (max-width:900px){.reindex{display:none}}
