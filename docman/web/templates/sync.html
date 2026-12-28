@@ -73,7 +73,7 @@
       <input type="hidden" name="drive_folder_id" id="pair-folder-id">
       <input type="hidden" name="drive_folder_name" id="pair-folder-name">
       <p>Google Drive folder: <strong id="pair-chosen">none chosen yet</strong></p>
-      <div id="gpick" class="picker" hx-get="/sync/folders?parent=root&name=My%20Drive" hx-trigger="load" hx-boost="false"></div>
+      <div id="gpick" class="picker" hx-get="/sync/folders?parent=root&name=My%20Drive" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-boost="false"></div>
       <label>NAS folder (relative to the share, it is created when missing)
         <input name="nas_path" list="nasdirs" placeholder="Officieel/AE20" autocomplete="off"></label>
       <datalist id="nasdirs">{% for d in nas_dirs %}<option value="{{ d }}">{% endfor %}</datalist>
