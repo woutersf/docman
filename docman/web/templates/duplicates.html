@@ -22,6 +22,10 @@
 </div>
 {% endif %}
 
+{% if scanning %}
+<p class="notice" role="status">The NAS is being scanned again after changes (a move or rename, for example). Groups below may still list old locations until it finishes. Moving or resolving is safe: docman checks every file again first.</p>
+{% endif %}
+
 {% if hashed < files %}
 <p class="hint fp">Fingerprinting files in the background: {{ hashed }} of {{ files }} done. More duplicates may appear.</p>
 {% endif %}

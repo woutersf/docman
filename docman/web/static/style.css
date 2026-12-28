@@ -50,6 +50,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .logout button{display:flex;align-items:center;gap:.75rem;width:100%;padding:.6rem .8rem;border:0;border-radius:var(--r-sm);background:none;color:var(--muted);cursor:pointer}
 .logout button:hover{background:var(--surface-2);color:var(--fg)}
 .logout{margin:0;padding-top:.5rem;border-top:1px solid var(--line)}
+.logout.reindex+.logout{border-top:0;padding-top:0}
 
 /* floating search */
 .content{min-width:0}
@@ -401,3 +402,5 @@ a.kpi:hover{text-decoration:none;border-color:var(--guide);transform:translateY(
 .pickfolders li{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
 .pickopen{display:flex;align-items:center;gap:.5rem;background:none;border:0;color:var(--fg);cursor:pointer;padding:.35rem .4rem;border-radius:var(--r-sm);text-align:left;font:inherit;min-width:0;overflow-wrap:anywhere}
 .pickopen:hover{background:var(--surface)}
+
+@media (max-width:900px){.reindex{display:none}}

@@ -43,6 +43,10 @@
     </nav>
     <div class="tree-label">Folders</div>
     <nav id="tree" aria-label="Folders">{% with nodes=tree %}{% include "_tree.html" %}{% endwith %}</nav>
+    <form class="logout reindex" action="/rescan" method="post" hx-boost="false" data-busy="Starting the re-index">
+      <input type="hidden" name="path" value=""><input type="hidden" name="next" value="/system">
+      <button title="Scan the NAS again and index new or changed files"><svg class="ic"><use href="#i-refresh"/></svg><span>Re-index</span></button>
+    </form>
     <form class="logout" action="/logout" method="post" hx-boost="false"><button><svg class="ic"><use href="#i-logout"/></svg><span>Log out</span></button></form>
   </aside>
   <div class="content">

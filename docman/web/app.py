@@ -432,6 +432,7 @@ def duplicates_page(request: Request, show: str = "", notice: str = "", s: Sessi
     done, files = dedupe.fingerprint_progress(s)
     return render(request, s, "duplicates.html", groups=gs, total=total, wasted=wasted, kept=kept,
                   kept_count=dedupe.kept_count(s), quar=dedupe.quarantine_stats(s), active=_active_dup_job(s), hashed=done, files=files, notice=notice,
+                  scanning=bool(s.scalar(select(Job.id).where(Job.kind == "scan", Job.status.in_(("pending", "running"))).limit(1))),
                   quarantine=dedupe.QUARANTINE, excluded=dedupe.QUARANTINE.lower() in
                   smb.parse_excludes(load(s)["exclude_folders"]), path="", with_tree=False)
 
