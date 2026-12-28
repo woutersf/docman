@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from . import ai, dedupe, extract, search, smb
 from .db import SessionLocal
 from .env import env
-from .models import Job, Node, Upload, now
+from .models import Job, Node, SyncPair, Upload, now
 from .settings_store import get_int, load
 
 log = logging.getLogger("docman.jobs")
@@ -77,6 +77,8 @@ def run(job_id: int) -> None:
             handle_purge_dups(job_id)
         elif kind == "analyze_upload":
             handle_analyze_upload(payload["upload_id"])
+        elif kind == "gsync":
+            handle_gsync(payload["pair_id"], bool(payload.get("dry")))
     except Exception as e:  # noqa: BLE001
         log.exception("job %s failed", job_id)
         err = "%s: %s" % (type(e).__name__, e)
@@ -188,6 +190,28 @@ def handle_scan(root_rel: str) -> None:
         s.commit()
         queue_hash_jobs(s)
     log.info("scan of %r done: %d new/changed, %d removed", root_rel, len(changed), len(gone))
+
+
+# ---------------------------------------------------------------- google drive sync
+
+def handle_gsync(pair_id: int, dry: bool) -> None:
+    from . import gdrive, gsync  # imported here: the web app and the other jobs do not need Google's modules
+    with SessionLocal() as s:
+        cfg = load(s)
+        pair = s.get(SyncPair, pair_id)
+        if pair is None:
+            return
+        if not (cfg["google_client_id"] and cfg["google_client_secret"] and cfg["google_refresh_token"]):
+            pair.last_run_at, pair.last_status = now(), "failed: Google Drive is not connected"
+            s.commit()
+            return
+        gsync.ensure_trash_excluded(s)
+        drive = gdrive.DriveFolder(gdrive.Api(cfg["google_client_id"], cfg["google_client_secret"],
+                                              cfg["google_refresh_token"]), pair.drive_folder_id)
+        eng = gsync.sync_pair(s, cfg, pair, drive, dry=dry)
+        st = eng.stats
+        if not dry and (st["down"] or st["renamed"] or st["trashed"] or st["up"]):
+            enqueue(s, "scan", priority=3)  # the NAS changed, so the index follows
 
 
 # ---------------------------------------------------------------- index

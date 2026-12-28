@@ -106,3 +106,14 @@ document.addEventListener("htmx:afterRequest", function (e) {
 window.addEventListener("pageshow", function (e) {
   if (e.persisted) document.querySelectorAll("form.is-busy").forEach(function (f) { setBusy(f, false); });
 });
+
+// Drive sync: choosing a folder in the picker fills the hidden form fields
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("[data-pick-id]");
+  if (!b) return;
+  var id = document.getElementById("pair-folder-id");
+  if (!id) return;
+  id.value = b.dataset.pickId;
+  document.getElementById("pair-folder-name").value = b.dataset.pickName;
+  document.getElementById("pair-chosen").textContent = b.dataset.pickName;
+});

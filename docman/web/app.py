@@ -22,10 +22,10 @@ from markupsafe import Markup, escape
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import ai, dedupe, extract, jobs, search, smb
+from .. import ai, dedupe, extract, gdrive, jobs, search, smb
 from ..db import SessionLocal, init_db
 from ..env import env
-from ..models import Job, Node, Setting, Upload
+from ..models import Job, Node, Setting, SyncItem, SyncPair, Upload
 from ..settings_store import DEFAULTS, SECRET_KEYS, get_int, load, save
 
 HERE = Path(__file__).parent
@@ -664,6 +664,142 @@ def retry_failed(next: str = Form(""), s: Session = Depends(db), _=Depends(auth)
     if next.startswith("/") and not next.startswith("//"):
         return RedirectResponse(next, status_code=303)
     return RedirectResponse("/settings?saved=1", status_code=303)
+
+
+# ------------------------------------------------------------------ Google Drive sync
+
+def _g_connected(cfg: dict) -> bool:
+    return bool(cfg["google_client_id"] and cfg["google_client_secret"] and cfg["google_refresh_token"])
+
+
+def _g_api(cfg: dict) -> "gdrive.Api":
+    return gdrive.Api(cfg["google_client_id"], cfg["google_client_secret"], cfg["google_refresh_token"])
+
+
+def _gsync_busy(s: Session) -> set:
+    return {j.payload.get("pair_id") for j in s.scalars(
+        select(Job).where(Job.kind == "gsync", Job.status.in_(("pending", "running")))) if j.payload}
+
+
+@app.get("/sync", response_class=HTMLResponse)
+def sync_page(request: Request, msg: str = "", s: Session = Depends(db), _=Depends(auth)):
+    cfg = load(s)
+    pairs = list(s.scalars(select(SyncPair).order_by(SyncPair.id)))
+    counts = dict(s.execute(select(SyncItem.pair_id, func.count()).where(~SyncItem.is_dir).group_by(SyncItem.pair_id)).all())
+    nas_dirs = list(s.scalars(select(Node.path).where(Node.is_dir, Node.path != "", ~Node.path.like("%/%/%/%"))
+                              .order_by(Node.path)))
+    return render(request, s, "sync.html", cfg=cfg, connected=_g_connected(cfg), pairs=pairs, counts=counts,
+                  busy=_gsync_busy(s), msg=msg, nas_dirs=nas_dirs, path="",
+                  auth_link=gdrive.auth_url(cfg["google_client_id"]) if cfg["google_client_id"] else "",
+                  has_client=bool(cfg["google_client_id"] and cfg["google_client_secret"]), redirect=gdrive.REDIRECT)
+
+
+def _sync_back(msg: str):
+    return RedirectResponse("/sync?msg=" + quote(msg), status_code=303)
+
+
+@app.post("/sync/credentials")
+def sync_credentials(google_client_id: str = Form(""), google_client_secret: str = Form(""),
+                     gsync_interval_min: str = Form("60"), s: Session = Depends(db), _=Depends(auth)):
+    upd = {"google_client_id": google_client_id.strip(), "gsync_interval_min": gsync_interval_min.strip() or "60"}
+    if google_client_secret.strip():
+        upd["google_client_secret"] = google_client_secret.strip()
+    old = load(s)
+    if upd["google_client_id"] != old["google_client_id"]:
+        upd["google_refresh_token"] = ""  # a different Google app needs a new login
+    save(s, upd)
+    return _sync_back("Saved.")
+
+
+@app.post("/sync/connect")
+def sync_connect(code: str = Form(""), s: Session = Depends(db), _=Depends(auth)):
+    cfg = load(s)
+    try:
+        token = gdrive.exchange_code(cfg["google_client_id"], cfg["google_client_secret"], code)
+        save(s, {"google_refresh_token": token})
+    except Exception as e:  # noqa: BLE001
+        return _sync_back("Could not connect: %s" % e)
+    return _sync_back("Connected to Google Drive.")
+
+
+@app.post("/sync/disconnect")
+def sync_disconnect(s: Session = Depends(db), _=Depends(auth)):
+    save(s, {"google_refresh_token": ""})
+    return _sync_back("Disconnected. Your pairs and their history are kept.")
+
+
+@app.post("/sync/test", response_class=HTMLResponse)
+def sync_test(s: Session = Depends(db), _=Depends(auth)):
+    try:
+        who = _g_api(load(s)).about()
+        return HTMLResponse('<p class="ok">%s</p>' % escape("Connected as %s." % who))
+    except Exception as e:  # noqa: BLE001
+        return HTMLResponse('<p class="bad">%s</p>' % escape("%s: %s" % (type(e).__name__, e)))
+
+
+@app.get("/sync/folders", response_class=HTMLResponse)
+def sync_folders(request: Request, parent: str = "root", name: str = "My Drive", s: Session = Depends(db), _=Depends(auth)):
+    """The folder picker: the sub folders of one Drive folder."""
+    try:
+        folders = _g_api(load(s)).folders(parent)
+    except Exception as e:  # noqa: BLE001
+        return HTMLResponse('<p class="bad">%s</p>' % escape(str(e)))
+    return templates.TemplateResponse(request, "_sync_folders.html", {"folders": folders, "parent": parent, "pname": name})
+
+
+@app.post("/sync/pairs")
+def sync_pair_add(name: str = Form(""), drive_folder_id: str = Form(""), drive_folder_name: str = Form(""),
+                  nas_path: str = Form(""), s: Session = Depends(db), _=Depends(auth)):
+    nas_path = smb.clean_rel(nas_path.strip().strip("/"))
+    if not drive_folder_id.strip():
+        return _sync_back("Choose a Google Drive folder first.")
+    if not nas_path:
+        return _sync_back("Fill in the NAS folder, for example Officieel/AE20.")
+    cfg = load(s)
+    try:
+        if smb.exists(cfg, nas_path) is False:
+            smb.makedirs(cfg, nas_path)
+    except Exception as e:  # noqa: BLE001
+        return _sync_back("The NAS folder is not usable: %s" % e)
+    pair = SyncPair(name=(name.strip() or drive_folder_name or nas_path)[:100], drive_folder_id=drive_folder_id.strip(),
+                    drive_folder_name=drive_folder_name.strip(), nas_path=nas_path)
+    s.add(pair)
+    s.commit()
+    return _sync_back("Added. Press Preview to see what a first sync would do before anything is copied.")
+
+
+def _pair(s: Session, pair_id: int) -> SyncPair:
+    pair = s.get(SyncPair, pair_id)
+    if pair is None:
+        raise HTTPException(404)
+    return pair
+
+
+@app.post("/sync/pairs/{pair_id}/run")
+def sync_pair_run(pair_id: int, dry: str = Form(""), s: Session = Depends(db), _=Depends(auth)):
+    _pair(s, pair_id)
+    if not _g_connected(load(s)):
+        return _sync_back("Connect Google Drive first.")
+    if pair_id not in _gsync_busy(s):
+        jobs.enqueue(s, "gsync", payload={"pair_id": pair_id, "dry": bool(dry)}, priority=8)
+    return _sync_back("Preview started." if dry else "Sync started.")
+
+
+@app.post("/sync/pairs/{pair_id}/toggle")
+def sync_pair_toggle(pair_id: int, s: Session = Depends(db), _=Depends(auth)):
+    pair = _pair(s, pair_id)
+    pair.enabled = not pair.enabled
+    s.commit()
+    return _sync_back("Paused." if not pair.enabled else "Resumed.")
+
+
+@app.post("/sync/pairs/{pair_id}/delete")
+def sync_pair_delete(pair_id: int, s: Session = Depends(db), _=Depends(auth)):
+    pair = _pair(s, pair_id)
+    s.query(SyncItem).filter(SyncItem.pair_id == pair.id).delete()
+    s.delete(pair)
+    s.commit()
+    return _sync_back("Removed. No files were touched on either side.")
 
 
 # ------------------------------------------------------------------ upload and AI filing

@@ -214,6 +214,35 @@ def upload(cfg: dict, rel: str, local: str) -> None:
             out.write(buf)
 
 
+def stat_path(cfg: dict, rel: str) -> Tuple[int, float]:
+    """(size, mtime) of one file."""
+    _ensure(cfg)
+    st = smbclient.stat(unc(cfg, rel))
+    return st.st_size, st.st_mtime
+
+
+def write_stream(cfg: dict, rel: str, chunks: Iterator[bytes]) -> None:
+    """Write a file from chunks through a temporary name, then put it in place (replacing an older copy).
+    A broken transfer therefore never leaves a half written file under the real name."""
+    _ensure(cfg)
+    rel = clean_rel(rel)
+    smbclient.makedirs(unc(cfg, posixpath.dirname(rel)), exist_ok=True)
+    tmp = rel + ".gsync-tmp"
+    try:
+        with smbclient.open_file(unc(cfg, tmp), mode="wb") as out:
+            for buf in chunks:
+                out.write(buf)
+        if exists(cfg, rel):
+            smbclient.remove(unc(cfg, rel))
+        smbclient.rename(unc(cfg, tmp), unc(cfg, rel))
+    except Exception:
+        try:
+            smbclient.remove(unc(cfg, tmp))
+        except OSError:
+            pass
+        raise
+
+
 def test(cfg: dict) -> str:
     """Return a short human readable result, raise on failure."""
     _ensure(cfg)

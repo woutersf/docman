@@ -1,0 +1,86 @@
+{% extends layout %}
+{% block title %}DocMan - Drive sync{% endblock %}
+{% block content %}
+<div class="toolbar"><h1>Google Drive sync</h1></div>
+<p class="hint">Keeps a Google Drive folder and a NAS folder in step, both ways. Renames and moves are carried over as renames, nothing is deleted for good (deleted files go to the Drive trash or to <code>_SyncTrash</code> on the NAS), and a file changed on both sides keeps both versions.</p>
+{% if msg %}<p class="notice" role="status">{{ msg }}</p>{% endif %}
+
+<div class="sysgrid">
+  <section class="syscard">
+    <h2>1. Connect Google Drive</h2>
+    {% if connected %}
+      <p class="ok">Connected.</p>
+      <button type="button" class="btn" hx-post="/sync/test" hx-target="#g-test" hx-boost="false">Test connection</button>
+      <form action="/sync/disconnect" method="post" hx-boost="false" class="inline"><button class="btn ghost">Disconnect</button></form>
+      <div id="g-test"></div>
+    {% else %}
+      <ol class="steps">
+        <li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> create a project and enable the <strong>Google Drive API</strong>.</li>
+        <li>OAuth consent screen: user type External, add yourself as a test user, then press <strong>Publish app</strong> (status "In production"). In testing mode Google ends the login after 7 days.</li>
+        <li>Credentials, Create credentials, <strong>OAuth client ID</strong>, type <strong>Desktop app</strong>. Paste its ID and secret below.</li>
+      </ol>
+      <form action="/sync/credentials" method="post" hx-boost="false" class="settings" data-busy="Saving">
+        <label>Client ID <input name="google_client_id" value="{{ cfg.google_client_id }}" autocomplete="off"></label>
+        <label>Client secret <input type="password" name="google_client_secret" placeholder="{{ '(set, leave blank to keep)' if cfg.google_client_secret else '' }}" autocomplete="new-password"></label>
+        <label>Sync every (minutes, 0 = manual only) <input name="gsync_interval_min" value="{{ cfg.gsync_interval_min }}"></label>
+        <button class="btn">Save</button>
+      </form>
+      {% if has_client %}
+      <h3>Log in</h3>
+      <p class="hint"><a href="{{ auth_link }}" target="_blank" rel="noopener">Open the Google login</a> and allow access. At the end the browser shows an error page for <code>{{ redirect }}</code>. That is expected: copy the whole address from the address bar and paste it here.</p>
+      <form action="/sync/connect" method="post" hx-boost="false" class="settings" data-busy="Connecting">
+        <label>Address or code <input name="code" autocomplete="off" placeholder="{{ redirect }}?code=..."></label>
+        <button class="btn primary">Connect</button>
+      </form>
+      {% endif %}
+    {% endif %}
+    {% if connected %}
+    <form action="/sync/credentials" method="post" hx-boost="false" class="settings" data-busy="Saving">
+      <input type="hidden" name="google_client_id" value="{{ cfg.google_client_id }}">
+      <label>Sync every (minutes, 0 = manual only) <input name="gsync_interval_min" value="{{ cfg.gsync_interval_min }}"></label>
+      <button class="btn">Save</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="syscard">
+    <h2>2. Folders to keep in sync</h2>
+    {% if not pairs %}<p class="hint">No folders yet. Add one below.</p>{% endif %}
+    {% for p in pairs %}
+    <div class="pair">
+      <div class="pairhead">
+        <strong>{{ p.name }}</strong>
+        {% if not p.enabled %}<span class="pill">paused</span>{% endif %}
+        {% if p.id in busy %}<span class="pill run">running</span>{% endif %}
+      </div>
+      <p class="hint">Drive: {{ p.drive_folder_name or p.drive_folder_id }} &harr; NAS: <code>{{ p.nas_path }}</code> &middot; {{ counts.get(p.id, 0) }} files tracked</p>
+      <p class="{{ 'bad' if p.last_status.startswith('failed') else 'ok' if p.last_status else 'hint' }}">{{ p.last_status or 'Never synced.' }}{% if p.last_run_at %} <span class="hint">({{ p.last_run_at | ago }})</span>{% endif %}</p>
+      <div class="pairbtns">
+        <form action="/sync/pairs/{{ p.id }}/run" method="post" hx-boost="false" class="inline" data-busy="Starting"><input type="hidden" name="dry" value="1"><button class="btn">Preview</button></form>
+        <form action="/sync/pairs/{{ p.id }}/run" method="post" hx-boost="false" class="inline" data-busy="Starting"><button class="btn primary">Sync now</button></form>
+        <form action="/sync/pairs/{{ p.id }}/toggle" method="post" hx-boost="false" class="inline"><button class="btn ghost">{{ 'Resume' if not p.enabled else 'Pause' }}</button></form>
+        <form action="/sync/pairs/{{ p.id }}/delete" method="post" hx-boost="false" class="inline" onsubmit="return confirm('Stop syncing this folder? No files are deleted on either side.')"><button class="btn ghost">Remove</button></form>
+      </div>
+      {% if p.last_log %}<details class="ocr"><summary>What happened last time</summary><pre>{{ p.last_log }}</pre></details>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+
+  {% if connected %}
+  <section class="syscard wide">
+    <h2>Add a folder</h2>
+    <form action="/sync/pairs" method="post" hx-boost="false" class="settings" data-busy="Adding">
+      <input type="hidden" name="drive_folder_id" id="pair-folder-id">
+      <input type="hidden" name="drive_folder_name" id="pair-folder-name">
+      <p>Google Drive folder: <strong id="pair-chosen">none chosen yet</strong></p>
+      <div id="gpick" class="picker" hx-get="/sync/folders?parent=root&name=My%20Drive" hx-trigger="load" hx-boost="false"></div>
+      <label>NAS folder (relative to the share, it is created when missing)
+        <input name="nas_path" list="nasdirs" placeholder="Officieel/AE20" autocomplete="off"></label>
+      <datalist id="nasdirs">{% for d in nas_dirs %}<option value="{{ d }}">{% endfor %}</datalist>
+      <label>Name (optional) <input name="name" placeholder="AE20"></label>
+      <button class="btn primary">Add</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

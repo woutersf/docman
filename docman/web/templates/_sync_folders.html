@@ -1,0 +1,18 @@
+<div class="pickhead">
+  <button type="button" class="btn ghost" hx-get="/sync/folders?parent=root&name=My%20Drive" hx-target="#gpick" hx-swap="innerHTML" hx-boost="false">My Drive</button>
+  {% if parent != 'root' %}
+  <span class="hint">In <strong>{{ pname }}</strong></span>
+  <button type="button" class="btn primary" data-pick-id="{{ parent }}" data-pick-name="{{ pname }}">Use this folder</button>
+  {% endif %}
+</div>
+{% if not folders %}<p class="hint">No sub folders here.</p>{% endif %}
+<ul class="pickfolders">
+  {% for f in folders %}
+  <li>
+    <button type="button" class="pickopen" hx-get="/sync/folders?parent={{ f.id }}&name={{ f.name | urlencode }}" hx-target="#gpick" hx-swap="innerHTML" hx-boost="false">
+      <svg class="ic"><use href="#i-folder"/></svg>{{ f.name }}
+    </button>
+    <button type="button" class="btn" data-pick-id="{{ f.id }}" data-pick-name="{{ f.name }}">Choose</button>
+  </li>
+  {% endfor %}
+</ul>

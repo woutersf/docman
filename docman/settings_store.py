@@ -48,9 +48,13 @@ DEFAULTS = {
     "ollama_url": "http://host.docker.internal:11434",
     "filing_prompt": DEFAULT_PROMPT,
     "tree_depth": "4",
+    "google_client_id": "",
+    "google_client_secret": "",
+    "google_refresh_token": "",
+    "gsync_interval_min": "60",  # minutes between Drive syncs, 0 = manual only
 }
 
-SECRET_KEYS = {"smb_password", "anthropic_key", "openai_key", "mistral_key"}
+SECRET_KEYS = {"smb_password", "anthropic_key", "openai_key", "mistral_key", "google_client_secret", "google_refresh_token"}
 
 
 def _fernet() -> Fernet:

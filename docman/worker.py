@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from . import jobs, search
 from .db import SessionLocal, init_db
 from .env import env
-from .models import DupMoved, Job, Setting
+from .models import DupMoved, Job, Setting, SyncPair
 from .settings_store import get_int, load
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -43,6 +43,19 @@ def heartbeat_loop() -> None:
         time.sleep(15)
 
 
+def schedule_gsync(s, cfg) -> None:
+    """Queue a Drive sync for every enabled pair that is due and not already queued."""
+    minutes = get_int(cfg, "gsync_interval_min")
+    if minutes <= 0 or not (cfg["google_client_id"] and cfg["google_refresh_token"]):
+        return
+    busy = {j.payload.get("pair_id") for j in s.scalars(
+        select(Job).where(Job.kind == "gsync", Job.status.in_(("pending", "running")))) if j.payload}
+    for pair in s.scalars(select(SyncPair).where(SyncPair.enabled)):
+        due = pair.last_run_at is None or (jobs.now() - pair.last_run_at).total_seconds() >= minutes * 60
+        if due and pair.id not in busy:
+            jobs.enqueue(s, "gsync", payload={"pair_id": pair.id}, priority=-1)
+
+
 def scheduler_loop() -> None:
     while True:
         try:
@@ -64,6 +77,7 @@ def scheduler_loop() -> None:
                                                               Job.status.in_(("pending", "running"))).limit(1))
                         if due and not busy:
                             jobs.enqueue(s, "cleanup_dups", priority=-2)
+                    schedule_gsync(s, cfg)
         except Exception:  # noqa: BLE001
             log.exception("scheduler error")
         time.sleep(60)
